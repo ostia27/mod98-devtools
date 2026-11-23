@@ -12,7 +12,6 @@ using Mod98;
 
 namespace Mod98.DevTools;
 
-/// <summary>Actions behind the F1-F6 hotkeys. Each one assumes a round is already running.</summary>
 internal sealed class DebugActions
 {
     private const int CurrencyPerPress = 100;
@@ -22,7 +21,6 @@ internal sealed class DebugActions
 
     internal DebugActions(ManualLogSource log) => this.log = log;
 
-    /// <summary>F1: adds <see cref="CurrencyPerPress"/> through <c>GameManager.AddCurrency</c>.</summary>
     internal void AddCurrency()
     {
         int before = Api.Currency;
@@ -30,7 +28,6 @@ internal sealed class DebugActions
         log.LogInfo($"F1: currency {before} -> {Api.Currency} (+{CurrencyPerPress})");
     }
 
-    /// <summary>F2: heals through <c>GameManager.AddHealth</c>, so the game clamps at the maximum.</summary>
     internal void Heal()
     {
         float before = Api.Health;
@@ -40,7 +37,6 @@ internal sealed class DebugActions
             $"F2: health {Format(before)}/{Format(maxBefore)} -> {Format(Api.Health)}/{Format(Api.MaxHealth)}");
     }
 
-    /// <summary>F3: calls the public <c>Weapon.LevelUp</c> on the player's first weapon.</summary>
     internal void LevelFirstWeapon()
     {
         if (!Api.TryGetPlayer(out Player? player))
@@ -56,16 +52,7 @@ internal sealed class DebugActions
             return;
         }
 
-        Weapon? weapon = null;
-        foreach (Weapon? candidate in weapons)
-        {
-            if (candidate is null)
-                continue;
-
-            weapon = candidate;
-            break;
-        }
-
+        Weapon? weapon = weapons.Find(candidate => candidate is not null);
         if (weapon is null)
         {
             log.LogInfo("F3: skipped, the weapon list holds no instance");
@@ -84,10 +71,6 @@ internal sealed class DebugActions
         log.LogInfo($"F3: '{weapon.Title}' level {before} -> {weapon.Level} (max {weapon.GetMaxLevel()})");
     }
 
-    /// <summary>
-    /// F4: clears the room through <c>EnemyManager.DestroyAllEnemies</c>; loot is off, matching the game's
-    /// own end-of-fight cleanup.
-    /// </summary>
     internal void KillAllEnemies()
     {
         EnemyManager manager = EnemyManager.Instance;
@@ -103,7 +86,6 @@ internal sealed class DebugActions
         log.LogInfo($"F4: killed {count} enemies (loot disabled)");
     }
 
-    /// <summary>F5: one line with health, currency, weapons and their levels.</summary>
     internal void LogState()
     {
         if (!Api.TryGetState(out GameState state))
@@ -131,7 +113,6 @@ internal sealed class DebugActions
         log.LogInfo(text.ToString());
     }
 
-    /// <summary>F6: flips the game's own public god flag that <c>Player.TakeDamage</c> consults.</summary>
     internal void ToggleGodMode()
     {
         bool enabled = !GameDebug.GodMode;

@@ -7,44 +7,41 @@ using Mod98;
 
 namespace Mod98.DevTools;
 
-/// <summary>
-/// Debug hotkeys for a running round: currency, healing, weapon levels, clearing enemies, a state dump
-/// and god mode.
-/// </summary>
-/// <remarks>
-/// The keys are polled once per frame from <see cref="Events.FrameUpdate"/> and never consume or rewrite the
-/// game's input, so the game keeps seeing every keystroke. Outside a round a press only writes a log line.
-/// </remarks>
 [BepInPlugin(Guid, PluginName, Version)]
 [BepInDependency(Mod98Plugin.PluginGuid, "~0.10.0")]
 public sealed class DevToolsPlugin : BasePlugin
 {
-    /// <summary>BepInEx GUID; dependent mods reference it in <c>[BepInDependency]</c>.</summary>
     public const string Guid = "mod98.devtools";
 
-    /// <summary>Name BepInEx shows for the plugin.</summary>
     public const string PluginName = "Mod98 DevTools";
 
-    /// <summary>Plugin version.</summary>
     public const string Version = "0.1.0";
 
     private KeyboardState previousKeyboard;
-
     private bool keyboardUnavailable;
-
     private bool frameReported;
+    private (Keys Key, Action Run)[] hotkeys = Array.Empty<(Keys, Action)>();
 
-    /// <summary>Subscribes the hotkey polling to the Mod98 frame event.</summary>
     public override void Load()
     {
         var actions = new DebugActions(Log);
-        Api.Events.FrameUpdate += () => OnFrameUpdate(actions);
+        hotkeys = new (Keys, Action)[]
+        {
+            (Keys.F1, actions.AddCurrency),
+            (Keys.F2, actions.Heal),
+            (Keys.F3, actions.LevelFirstWeapon),
+            (Keys.F4, actions.KillAllEnemies),
+            (Keys.F5, actions.LogState),
+            (Keys.F6, actions.ToggleGodMode),
+        };
+
+        Api.Events.FrameUpdate += OnFrameUpdate;
 
         Log.LogInfo($"Mod98 DevTools {Version} loaded; hotkeys work only while a round is running");
         Log.LogInfo("F1 +100 currency | F2 heal 100 | F3 level the first weapon | F4 kill all enemies | F5 log state | F6 god mode");
     }
 
-    private void OnFrameUpdate(DebugActions actions)
+    private void OnFrameUpdate()
     {
         KeyboardState current;
         try
@@ -71,25 +68,14 @@ public sealed class DevToolsPlugin : BasePlugin
         KeyboardState previous = previousKeyboard;
         previousKeyboard = current;
 
-        if (Pressed(previous, current, Keys.F1))
-            Run(actions, Keys.F1);
-        if (Pressed(previous, current, Keys.F2))
-            Run(actions, Keys.F2);
-        if (Pressed(previous, current, Keys.F3))
-            Run(actions, Keys.F3);
-        if (Pressed(previous, current, Keys.F4))
-            Run(actions, Keys.F4);
-        if (Pressed(previous, current, Keys.F5))
-            Run(actions, Keys.F5);
-        if (Pressed(previous, current, Keys.F6))
-            Run(actions, Keys.F6);
+        foreach ((Keys key, Action run) in hotkeys)
+        {
+            if (current.IsKeyDown(key) && !previous.IsKeyDown(key))
+                Run(key, run);
+        }
     }
 
-    /// <summary>Edge detection: the key must be down now and up on the previous frame.</summary>
-    private static bool Pressed(KeyboardState previous, KeyboardState current, Keys key) =>
-        current.IsKeyDown(key) && !previous.IsKeyDown(key);
-
-    private void Run(DebugActions actions, Keys key)
+    private void Run(Keys key, Action action)
     {
         if (!Api.IsRoundRunning)
         {
@@ -99,27 +85,7 @@ public sealed class DevToolsPlugin : BasePlugin
 
         try
         {
-            switch (key)
-            {
-                case Keys.F1:
-                    actions.AddCurrency();
-                    break;
-                case Keys.F2:
-                    actions.Heal();
-                    break;
-                case Keys.F3:
-                    actions.LevelFirstWeapon();
-                    break;
-                case Keys.F4:
-                    actions.KillAllEnemies();
-                    break;
-                case Keys.F5:
-                    actions.LogState();
-                    break;
-                case Keys.F6:
-                    actions.ToggleGodMode();
-                    break;
-            }
+            action();
         }
         catch (Exception e)
         {
