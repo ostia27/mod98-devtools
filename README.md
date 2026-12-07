@@ -1,56 +1,34 @@
 # mod98-devtools
 
-Separate debug plugin for Mod98: six hotkeys that manipulate a running round through public game and Mod98 API
-calls. It does not patch the game, does not add menus and does not touch Mod98 or the test mod.
+In-run debug hotkeys for *Desktop Survivors 98* using [Mod98](https://github.com/ostia27/mod98).
 
-## Build and install
+## Install
 
-Requires Desktop Survivors 98 with Mod98 0.10.0 in `BepInEx\plugins`.
+Requires Mod98 0.10.0 in `BepInEx\plugins`. Download `Mod98.DevTools.dll` from Releases or build it from source:
 
 ```powershell
 dotnet build src\Mod98.DevTools -c Release
 copy src\Mod98.DevTools\bin\Release\net6.0\Mod98.DevTools.dll "<game>\BepInEx\plugins\"
 ```
 
-`GameDir` defaults to the Steam path; override it with `-p:GameDir=...` or `DS98_GAME_DIR`.
+`GameDir` defaults to the standard Steam path; override it with `-p:GameDir=...` or `DS98_GAME_DIR`.
 
 ## Hotkeys
 
-Keys are polled once per frame from `Api.Events.FrameUpdate` with edge detection (a held key fires once), so the
-plugin never consumes or blocks input: the game still receives every keystroke.
+Keys are checked once per frame via `Api.Events.FrameUpdate` (edge-triggered, so holding a key only fires once). Each press logs the before/after values to `BepInEx\LogOutput.log`.
 
-| Key | Action | Implementation |
+| Key | Action | Call |
 | --- | --- | --- |
 | F1 | +100 currency | `Api.AddCurrency(100)` |
-| F2 | heal 100 | `Api.Heal(100)`, clamped by the game |
-| F3 | first weapon +1 level | `Player.AcquiredWeapons[0].LevelUp()` |
-| F4 | kill all enemies | `EnemyManager.Instance.DestroyAllEnemies(canDropLoot: false)` |
-| F5 | log health, currency, weapons, levels | `Api.TryGetState` + `Player.AcquiredWeapons` |
-| F6 | toggle god mode | `GameDebug.GodMode = !GameDebug.GodMode` |
+| F2 | Heal 100 (clamped to max HP) | `Api.Heal(100)` |
+| F3 | Level up first weapon | `Player.AcquiredWeapons[0].LevelUp()` |
+| F4 | Kill all enemies | `EnemyManager.Instance.DestroyAllEnemies(canDropLoot: false)` |
+| F5 | Log HP, currency, and weapons | `Api.TryGetState` + `Player.AcquiredWeapons` |
+| F6 | Toggle god mode | `GameDebug.GodMode` |
 
-Every press writes one line to `BepInEx\LogOutput.log`. The log line shows before and after values, so a hotkey
-can be verified without looking at the screen.
+## Notes
 
-## Limitations
-
-- **Only inside a run.** When `Api.IsRoundRunning` is false (menus, lobby, between rounds) a press is logged as
-  `F1 ignored: no round is running` and nothing is executed.
-- **F3 is capped.** It always targets the first weapon in the list. If that weapon already reached
-  `Weapon.GetMaxLevel()`, the press is logged as skipped instead of inventing a level past the cap.
-- **F4 drops no loot.** Enemies are removed through the game's own `DestroyAllEnemies` path with loot disabled,
-  the same cleanup the game runs at the end of a fight. Bosses still run their death handling, which can end the
-  round.
-- **F6 is the game's own flag.** `GameDebug.GodMode` is a public static bool consulted only by
-  `Player.TakeDamage`. Damage that reaches health through `GameManager.LoseHealth` directly (some chance effects
-  and max-health changes) and damage flagged `ignoreDamageResistance` (for example the "lose half HP" and "die"
-  chance effects) still apply. There is no other public god-mode switch, so this is the only safe variant.
-- **No UI, no config, no persistence.** Nothing is drawn and nothing survives a restart; god mode resets when the
-  game process exits.
-- **Game thread only.** All actions run from the game's update loop, which is the thread the game itself uses for
-  these calls.
-
-## Smoke test
-
-1. Start the game and check `BepInEx\LogOutput.log` for `Mod98 DevTools 0.1.0 loaded` and the hotkey list.
-2. Start a run and press each key once; each press adds one `F1`..`F6` line with the resulting values.
-3. In a menu (no round), press a key once and confirm the `ignored: no round is running` line.
+- Hotkeys only fire while `Api.IsRoundRunning` is true. Presses in menus or the lobby are ignored and logged.
+- F3 targets `AcquiredWeapons[0]` and stops once it hits `Weapon.GetMaxLevel()`.
+- F4 clears enemies without dropping loot. Bosses still run their normal death handler, which can finish the round.
+- F6 toggles the game's built-in `GameDebug.GodMode` flag (checked inside `Player.TakeDamage`). Effects that bypass it via `GameManager.LoseHealth` or `ignoreDamageResistance` (such as "lose half HP" or instant-death chance events) still apply. God mode resets when you close the game.
